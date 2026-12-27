@@ -14,7 +14,7 @@ spec:
     spec:
       containers:
         - name: wisecow
-          image: wisecow:local
+          image: velpulahimaja234/wisecow:7cc5c8a54b37906b4567fe626d0860fea09ea2a1
           ports:
             - containerPort: 4499
           readinessProbe:
@@ -31,6 +31,7 @@ spec:
               memory: 128Mi
           securityContext:
             runAsNonRoot: true
+            runAsUser: 10001
             allowPrivilegeEscalation: false
             capabilities:
               drop: ["ALL"]
