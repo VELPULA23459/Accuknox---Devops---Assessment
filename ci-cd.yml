@@ -1,0 +1,50 @@
+name: Wisecow CI/CD
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      image: ${{ steps.tag.outputs.image }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: tag
+        env:
+          USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
+        run: echo "image=$USERNAME/wisecow:$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+      - name: Login, build and push
+        env:
+          USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
+          TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          IMAGE: ${{ steps.tag.outputs.image }}
+        run: |
+          echo "$TOKEN" | docker login -u "$USERNAME" --password-stdin
+          docker build -t "$IMAGE" .
+          docker push "$IMAGE"
+  deploy:
+    needs: build
+    if: vars.ENABLE_CD == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    concurrency:
+      group: wisecow-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-kubectl@v4
+      - name: Deploy image and verify rollout
+        env:
+          KUBECONFIG_B64: ${{ secrets.KUBECONFIG_B64 }}
+          IMAGE: ${{ needs.build.outputs.image }}
+        run: |
+          umask 077
+          mkdir -p "$HOME/.kube"
+          printf '%s' "$KUBECONFIG_B64" | base64 -d > "$HOME/.kube/config"
+          kubectl set image --local -f k8s/deployment.yaml \
+            "wisecow=$IMAGE" -o yaml | kubectl apply -n wisecow -f -
+          kubectl apply -n wisecow -f k8s/service.yaml -f k8s/ingress.yaml
+          kubectl rollout status -n wisecow deployment/wisecow --timeout=180s
+          rm -f "$HOME/.kube/config"
