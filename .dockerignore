@@ -1,0 +1,11 @@
+.git
+.github
+k8s
+scripts
+.env
+*.key
+*.pem
+*.crt
+.kube
+kubeconfig*
+response
